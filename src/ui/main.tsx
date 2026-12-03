@@ -31,7 +31,7 @@ function App() {
     const [route, setRoute] = useState(location.hash.slice(1));
     // Kept here, so a message outlives the screen that caused it
     const [notice, setNotice] = useState("");
-    const reload = async () => setData(await load());
+    const reload = async () => { setData(await load()); setRoute(location.hash.slice(1)); };
     useEffect(() => {
         void reload();
         const onHash = () => { setRoute(location.hash.slice(1)); setNotice(""); };
@@ -68,6 +68,9 @@ function Loader({ reload, notice, setNotice, first }: Loading & { first: boolean
         setBusy(true);
         try { setNotice(await work()); } catch { setNotice("That did not work. Nothing was changed."); }
         setBusy(false);
+        // A new bank opens on the choices. replaceState, because a hash change would clear the message
+        const { bank, progress } = await load();
+        if (first && bank !== null && progress.attempts.length === 0) history.replaceState(null, "", "#setup");
         await reload();
     };
     return (
@@ -147,6 +150,7 @@ function Setup(ctx: Ctx) {
         <main class="page">
             <IconButton name="back" label="Back" onClick={() => go("")} />
             <h1>Choose questions</h1>
+            <Notice text={ctx.notice} />
             <section class="card">
                 <Choices label="How many questions" value={size} onPick={setSize} options={[5, 10, 20, 50, 100].map((v) => [v, String(v)])} />
                 <Choices label="Daily target" value={daily} onPick={setDaily} options={DAILY.map((v) => [v, String(v)])} />
