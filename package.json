@@ -1,0 +1,23 @@
+{
+  "name": "test-prep-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "idb-keyval": "^6.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~5.9",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

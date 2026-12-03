@@ -1,6 +1,6 @@
 # Test Prep Studio: plan
 
-Draft, 3 December 2026. Nothing is built yet.
+Approved 3 December 2026. Version 1 is built and being tested.
 
 ## What it does
 

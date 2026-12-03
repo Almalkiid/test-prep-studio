@@ -1,0 +1,24 @@
+import { expect, it } from "vitest";
+
+import { emptyProgress, finishSet, newSet, readBackup, setAnswer } from "../src/core/session";
+import { makeBank, NOON } from "./sample";
+
+const bank = makeBank({ A: 3 });
+const set = setAnswer(setAnswer(newSet("new", ["A0", "A1"]), 0, { chosen: 0 }), 1, { chosen: 1, sure: false });
+
+it("marks a set, and a second submit does not count twice", () => {
+    const once = finishSet({ ...emptyProgress(), current: set }, set, bank, NOON);
+    expect(once.attempts.map((a) => [a.id, a.right, a.sure])).toEqual([["A0", true, true], ["A1", false, false]]);
+    expect(finishSet(once, set, bank, NOON)).toBe(once);
+});
+it("does not finish a set with blanks", () => {
+    const open = { ...emptyProgress(), current: newSet("new", ["A0"]) };
+    expect(finishSet(open, open.current, bank, NOON)).toBe(open);
+});
+it("restores its own backup and refuses anything else", () => {
+    const backup = { app: "test-prep-studio", version: 1, bank, progress: emptyProgress() };
+    expect(readBackup(JSON.stringify(backup))).toEqual(backup);
+    for (const bad of ["", "{}", "[]", "null", JSON.stringify({ ...backup, bank: null }), JSON.stringify({ ...backup, progress: {} })]) {
+        expect(readBackup(bad)).toBeNull();
+    }
+});
