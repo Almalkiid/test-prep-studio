@@ -1,0 +1,11 @@
+# question banks and books belong to their publishers
+*.pdf
+*.epub
+*.xlsx
+*.csv
+banks/
+
+node_modules
+dist
+coverage
+.DS_Store
