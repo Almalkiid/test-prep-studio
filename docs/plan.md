@@ -51,6 +51,11 @@ the list after you answer it correctly and mark it Sure on two different days.
 
 It does not predict your official exam score.
 
+## How it looks
+
+Clean and premium, in the same style as Flashcard Studio: white cards on a soft grey page, one blue, rounded corners and
+large text. Each screen has one main button. The mock-up covers home, question, results and topic scores.
+
 ## Version 1
 
 Each step is finished only when its test passes.
