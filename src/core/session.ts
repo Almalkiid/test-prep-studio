@@ -1,13 +1,17 @@
 import type { Answer, Attempt, Backup, Bank, CurrentSet, Progress } from "./types";
 
 export const emptyProgress = (): Progress => ({
-    version: 1, attempts: [], current: null, last: null, settings: { setSize: 10, dailyGoal: 50, target: 0.8 },
+    version: 1, attempts: [], current: null, last: null, settings: { setSize: 10, mix: "exam", topics: [], dailyGoal: 50, target: 0.8 },
 });
+
+/** Progress saved by an older version gets the settings it did not have. */
+export const upgrade = (p: Progress): Progress => ({ ...p, settings: { ...emptyProgress().settings, ...p.settings } });
 
 export const newSet = (kind: CurrentSet["kind"], ids: string[]): CurrentSet => ({
     kind, ids, index: 0, answers: ids.map(() => ({ chosen: null, sure: true })),
 });
 
+export const answered = (set: CurrentSet | null) => (set === null ? 0 : set.ids.length - unanswered(set));
 export const unanswered = (set: CurrentSet) => set.answers.filter((a) => a.chosen === null).length;
 
 export function setAnswer(set: CurrentSet, index: number, change: Partial<Answer>): CurrentSet {

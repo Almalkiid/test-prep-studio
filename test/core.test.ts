@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { addToBank, checkFile, parseHock } from "../src/core/hock";
-import { pickNext, pickRetest, quotas } from "../src/core/pick";
+import { pickNext, pickRetest, quotas, topicKey } from "../src/core/pick";
 import { lowEnd, openMistakes, scoreOf, streak, topicRows, verdict } from "../src/core/score";
-import type { Attempt } from "../src/core/types";
+import type { Attempt, SetChoice } from "../src/core/types";
 import { attempt, makeBank, NOON, SAMPLE } from "./sample";
+
+const choice = (setSize: number, more: Partial<SetChoice> = {}): SetChoice => ({ setSize, mix: "exam", topics: [], ...more });
 
 describe("reading a bank", () => {
     it("reads a question across line and page breaks", () => {
@@ -48,7 +50,7 @@ describe("choosing questions", () => {
         const attempts: Attempt[] = [];
         let sets = 0;
         for (;;) {
-            const ids = pickNext(bank, attempts, 10);
+            const ids = pickNext(bank, attempts, choice(10));
             if (ids.length === 0) break;
             sets++;
             for (const id of ids) attempts.push(attempt(id, Math.random() < 0.7));
@@ -59,15 +61,42 @@ describe("choosing questions", () => {
     });
     it("gives at most two questions from a topic", () => {
         const bank = makeBank({ A: 100 }, 5);
-        const topics = pickNext(bank, [], 10).map((id) => bank.questions.find((q) => q.id === id)!.topic);
+        const topics = pickNext(bank, [], choice(10)).map((id) => bank.questions.find((q) => q.id === id)!.topic);
         for (const t of new Set(topics)) expect(topics.filter((x) => x === t)).toHaveLength(2);
+    });
+    it("gives a small section its share over many small sets", () => {
+        let small = 0;
+        for (let i = 0; i < 2000; i++) small += quotas([50, 40, 10], [99, 99, 99], 5)[2];
+        expect(small / 2000).toBeGreaterThan(0.4);
+        expect(small / 2000).toBeLessThan(0.6);
+    });
+    it("asks only the chosen topics, the same number from each when equal", () => {
+        const bank = makeBank({ A: 100, B: 100 }, 10);
+        const topics = ["A\nA topic 1", "A\nA topic 2", "B\nB topic 3"];
+        const count = (ids: string[]) => topics.map((t) => ids.filter((id) => `${id[0]}\n${id[0]} topic ${id.slice(-1)}` === t).length);
+        expect(count(pickNext(bank, [], choice(9, { topics, mix: "equal" })))).toEqual([3, 3, 3]);
+        for (const mix of ["exam", "equal", "random"] as const) {
+            const ids = pickNext(bank, [], choice(50, { topics, mix }));
+            expect(ids).toHaveLength(30);
+            expect(count(ids)).toEqual([10, 10, 10]);
+        }
+    });
+    it("counts a whole section once, next to a topic ticked on its own", () => {
+        const bank = makeBank({ A: 100, B: 100 }, 10);
+        const topics = [...new Set(bank.questions.filter((q) => q.section === "A").map(topicKey)), "B\nB topic 3"];
+        const ids = pickNext(bank, [], choice(10, { topics, mix: "equal" }));
+        expect(ids.filter((id) => id.startsWith("A"))).toHaveLength(5);
+    });
+    it("splits equally between sections when every topic is chosen", () => {
+        const ids = pickNext(makeBank({ A: 700, B: 490 }), [], choice(10, { mix: "equal" }));
+        expect(ids.filter((id) => id.startsWith("A"))).toHaveLength(5);
     });
     it("takes untried topics first, then the weakest", () => {
         const bank = makeBank({ A: 40 }, 4);
         const tried = [attempt("A0", false), attempt("A1", true), attempt("A2", true)];
         const topic = (ids: string[]) => ids.map((id) => Number(id.slice(1)) % 4);
-        expect(topic(pickNext(bank, tried, 1))).toEqual([3]);
-        expect(topic(pickNext(bank, [...tried, attempt("A3", true)], 1))).toEqual([0]);
+        expect(topic(pickNext(bank, tried, choice(1)))).toEqual([3]);
+        expect(topic(pickNext(bank, [...tried, attempt("A3", true)], choice(1)))).toEqual([0]);
     });
 });
 

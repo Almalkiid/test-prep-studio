@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { emptyProgress, finishSet, newSet, readBackup, setAnswer } from "../src/core/session";
+import { emptyProgress, finishSet, newSet, readBackup, setAnswer, upgrade } from "../src/core/session";
 import { makeBank, NOON } from "./sample";
 
 const bank = makeBank({ A: 3 });
@@ -21,4 +21,8 @@ it("restores its own backup and refuses anything else", () => {
     for (const bad of ["", "{}", "[]", "null", JSON.stringify({ ...backup, bank: null }), JSON.stringify({ ...backup, progress: {} })]) {
         expect(readBackup(bad)).toBeNull();
     }
+});
+it("keeps progress saved before the set choices existed", () => {
+    const old = { ...emptyProgress(), settings: { setSize: 20, dailyGoal: 30, target: 0.9 } } as ReturnType<typeof emptyProgress>;
+    expect(upgrade(old).settings).toEqual({ setSize: 20, dailyGoal: 30, target: 0.9, mix: "exam", topics: [] });
 });

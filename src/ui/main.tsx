@@ -3,16 +3,18 @@ import "./app.css";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
-import { pickNext, pickRetest } from "../core/pick";
+import { pickNext, pickRetest, topicKey, unseenIn } from "../core/pick";
 import { answeredToday, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
-import { finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
-import type { Bank, CurrentSet, Progress, Settings } from "../core/types";
+import { answered, finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
+import type { Bank, CurrentSet, Mix, Progress } from "../core/types";
 import { changeProgress, load, restore } from "../store";
 import { loadPdfs } from "./load-files";
-import { Bar, FileButton, Icon, IconButton, Pill, Ring, tone } from "./parts";
+import { Bar, Choices, FileButton, Icon, IconButton, Pill, Ring, tone } from "./parts";
 
 const go = (route: string) => { location.hash = route; scrollTo(0, 0); };
 const n = (value: number) => value.toLocaleString("en");
+const questions = (value: number) => `${n(value)} question${value === 1 ? "" : "s"}`;
+const DAILY = [10, 20, 30, 50, 100];
 const letter = (i: number) => "ABCDEFGH"[i];
 
 interface Ctx {
@@ -48,6 +50,7 @@ function App() {
     const ctx: Ctx = { bank: data.bank, progress: data.progress, change, reload, notice, setNotice };
     if (route === "question" && data.progress.current !== null) return <QuestionScreen {...ctx} set={data.progress.current} />;
     if (route === "results" && data.progress.last !== null) return <Results {...ctx} set={data.progress.last} />;
+    if (route === "setup") return <Setup {...ctx} />;
     if (route === "settings") return <SettingsScreen {...ctx} />;
     const section = route.startsWith("topics/") ? data.bank.sections[Number(route.slice(7))] : undefined;
     if (section !== undefined) return <Topics {...ctx} section={section.name} />;
@@ -86,21 +89,114 @@ const Welcome = (loading: Loading) => (
     <main class="page">
         <div class="grow" />
         <h1>Test Prep Studio</h1>
-        <p class="muted" style={{ fontSize: 15 }}>Load your question bank to start. Choose the PDFs that show the answers.</p>
+        <p class="muted" style={{ fontSize: "15px" }}>Load your question bank to start. Choose the PDFs that show the answers.</p>
         <Loader {...loading} first />
         <div class="grow" />
     </main>
 );
 
-async function start(ctx: Ctx, kind: CurrentSet["kind"]) {
+/** A set with answers is only replaced when the person was told: that is the one passed as `drop`. */
+async function start(ctx: Ctx, kind: CurrentSet["kind"], drop: CurrentSet | null = null) {
     await ctx.change((p) => {
-        if (p.current !== null) return p;
+        if (answered(p.current) > 0 && p.current?.ids.join() !== drop?.ids.join()) return p;
         const ids = kind === "new"
-            ? pickNext(ctx.bank, p.attempts, p.settings.setSize)
+            ? pickNext(ctx.bank, p.attempts, p.settings)
             : pickRetest(ctx.bank, p.attempts, p.settings.setSize, Date.now());
         return ids.length === 0 ? p : { ...p, current: newSet(kind, ids) };
     });
     go("question");
+}
+
+/** Starts the next set in one tap with the choices made last time, or asks when there are none to use. */
+function NextSet(ctx: Ctx) {
+    const { attempts, settings } = ctx.progress;
+    const next = Math.min(settings.setSize, unseenIn(ctx.bank, attempts, settings.topics).length);
+    if (attempts.length === 0 || next === 0) return <button class="main" onClick={() => go("setup")}>Choose questions</button>;
+    return (
+        <>
+            <button class="main" onClick={() => void start(ctx, "new")}>Next {questions(next)}</button>
+            <button class="plain" onClick={() => go("setup")}>Change questions</button>
+        </>
+    );
+}
+
+function Setup(ctx: Ctx) {
+    const { bank, progress } = ctx;
+    const saved = progress.settings;
+    const all = [...new Set(bank.questions.map(topicKey))];
+    const known = saved.topics.filter((key) => all.includes(key));
+    const [size, setSize] = useState(saved.setSize);
+    const [mix, setMix] = useState<Mix>(saved.mix);
+    const [daily, setDaily] = useState(saved.dailyGoal);
+    const [ticked, setTicked] = useState(new Set(known.length === 0 ? all : known));
+    const [open, setOpen] = useState("");
+    const unseen = unseenIn(bank, progress.attempts, []);
+    const ready = Math.min(size, unseen.filter((q) => ticked.has(topicKey(q))).length);
+    const dropped = answered(progress.current);
+    const tick = (keys: string[], on: boolean) => {
+        const next = new Set(ticked);
+        for (const key of keys) if (on) next.add(key); else next.delete(key);
+        setTicked(next);
+    };
+    const begin = async () => {
+        const topics = ticked.size === all.length ? [] : [...ticked];
+        await ctx.change((p) => ({ ...p, settings: { ...p.settings, setSize: size, mix, topics, dailyGoal: daily } }));
+        await start(ctx, "new", progress.current);
+    };
+    return (
+        <main class="page">
+            <IconButton name="back" label="Back" onClick={() => go("")} />
+            <h1>Choose questions</h1>
+            <section class="card">
+                <Choices label="How many questions" value={size} onPick={setSize} options={[5, 10, 20, 50, 100].map((v) => [v, String(v)])} />
+                <Choices label="Daily target" value={daily} onPick={setDaily} options={DAILY.map((v) => [v, String(v)])} />
+                <Choices label="Mix" value={mix} onPick={setMix} options={[["exam", "Like the exam"], ["equal", "Equal"], ["random", "Random"]]} />
+                <span class="muted">{{
+                    exam: "Bigger exam sections give more questions.",
+                    equal: "The same number from each one you tick below.",
+                    random: "Any questions from what you tick below.",
+                }[mix]}</span>
+            </section>
+            <div class="row">
+                <h2>Topics</h2>
+                <button class="link" onClick={() => tick(all, ticked.size !== all.length)}>{ticked.size === all.length ? "Clear all" : "Select all"}</button>
+            </div>
+            <section class="card list">
+                {bank.sections.map((s) => {
+                    const left = unseen.filter((q) => q.section === s.name);
+                    const keys = all.filter((key) => key.startsWith(`${s.name}\n`));
+                    const on = keys.filter((key) => ticked.has(key)).length;
+                    const shown = open === s.name;
+                    return (
+                        <div key={s.name}>
+                            <div class="row">
+                                <label class="tick">
+                                    <input type="checkbox" checked={on === keys.length} onChange={() => tick(keys, on !== keys.length)}
+                                        ref={(box) => { if (box !== null) box.indeterminate = on > 0 && on < keys.length; }} />
+                                    <span class="stack"><b>{s.name}</b><span class="muted">{n(left.length)} left</span></span>
+                                </label>
+                                <button class="link" aria-expanded={shown} aria-label={`Topics in ${s.name}`} onClick={() => setOpen(shown ? "" : s.name)}>
+                                    {shown ? "Hide" : `${on} of ${keys.length}`}</button>
+                            </div>
+                            {shown && keys.map((key) => (
+                                <label class="tick sub" key={key}>
+                                    <input type="checkbox" checked={ticked.has(key)} onChange={() => tick([key], !ticked.has(key))} />
+                                    <span class="stack">{key.slice(s.name.length + 1)}
+                                        <span class="muted">{left.filter((q) => topicKey(q) === key).length} left</span></span>
+                                </label>
+                            ))}
+                        </div>
+                    );
+                })}
+            </section>
+            <div class="grow" />
+            <div class="foot">
+                {dropped > 0 && <p class="note">This replaces your unfinished set. Its {dropped} answer{dropped === 1 ? "" : "s"} will not count.</p>}
+                <button class="main" disabled={ready === 0} onClick={() => void begin()}>
+                    {ready > 0 ? `Start ${questions(ready)}` : ticked.size === 0 ? "Choose a topic" : "No new questions left here"}</button>
+            </div>
+        </main>
+    );
 }
 
 function Home(ctx: Ctx) {
@@ -111,8 +207,8 @@ function Home(ctx: Ctx) {
     const left = total - score.total;
     const mistakes = pickRetest(bank, progress.attempts, total, now).length;
     const hour = new Date().getHours();
-    const set = progress.current;
-    const next = Math.min(progress.settings.setSize, left);
+    // A set with no answers yet has nothing to continue
+    const set = answered(progress.current) > 0 ? progress.current : null;
     return (
         <main class="page">
             <div class="row">
@@ -124,7 +220,7 @@ function Home(ctx: Ctx) {
             </div>
             <Notice text={ctx.notice} />
             <section class="card">
-                <div class="row" style={{ justifyContent: "flex-start", gap: 16 }}>
+                <div class="row" style={{ justifyContent: "flex-start", gap: "16px" }}>
                     <Ring value={Math.floor((score.total / total) * 100)} color="var(--accent)" />
                     <div class="stack">
                         <span class="muted">Question bank</span>
@@ -133,8 +229,11 @@ function Home(ctx: Ctx) {
                     </div>
                 </div>
                 {set !== null
-                    ? <button class="main" onClick={() => go("question")}>Continue, {set.ids.length - unanswered(set)} of {set.ids.length} answered</button>
-                    : left > 0 && <button class="main" onClick={() => void start(ctx, "new")}>Next {next} question{next === 1 ? "" : "s"}</button>}
+                    ? <>
+                        <button class="main" onClick={() => go("question")}>Continue, {answered(set)} of {set.ids.length} answered</button>
+                        {left > 0 && <button class="plain" onClick={() => go("setup")}>Change questions</button>}
+                    </>
+                    : left > 0 && <NextSet {...ctx} />}
             </section>
             <div class="tiles">
                 <div><b>{score.total === 0 ? "–" : `${percent(score)}%`}</b>score</div>
@@ -199,9 +298,9 @@ function QuestionScreen(ctx: Ctx & { set: CurrentSet }) {
             <div class="row">
                 <IconButton name="close" label="Close" onClick={() => go("")} />
                 <b>{set.index + 1} <span class="muted">/ {set.ids.length}</span></b>
-                {set.index > 0 ? <IconButton name="back" label="Previous question" onClick={() => move(set.index - 1)} /> : <span style={{ width: 44 }} />}
+                {set.index > 0 ? <IconButton name="back" label="Previous question" onClick={() => move(set.index - 1)} /> : <span style={{ width: "44px" }} />}
             </div>
-            <div class="steps">
+            <div class="steps" style={{ gap: set.ids.length > 20 ? "1px" : "4px" }}>
                 {set.ids.map((id, i) => (
                     <button key={id} aria-label={`Question ${i + 1}`} onClick={() => move(i)}
                         class={i === set.index ? "here" : set.answers[i].chosen !== null ? "done" : ""}><i /></button>
@@ -257,13 +356,13 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
                     <span class="muted">{items.length - right} wrong, {unsure.length} right but unsure</span>
                 </div>
             </section>
-            <section class="card" style={{ gap: 13 }}>
+            <section class="card" style={{ gap: "13px" }}>
                 <div class="row"><b>Your score now</b><b>{percent(overall)}% of {n(overall.total)}</b></div>
                 {set.kind === "retest" && <span class="muted">A retest does not change your score.</span>}
                 {bank.sections.map((s) => {
                     const own = scoreOf(bank.questions.filter((q) => q.section === s.name), progress.attempts);
                     return own.total === 0 ? null : (
-                        <div class="stack" style={{ gap: 6 }} key={s.name}>
+                        <div class="stack" style={{ gap: "6px" }} key={s.name}>
                             <div class="row"><span>{s.name}</span><b>{percent(own)}%</b></div>
                             <Bar value={percent(own)} tone={tone(verdict(own, target))} />
                         </div>
@@ -282,7 +381,7 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
             ))}
             <div class="grow" />
             {left > 0
-                ? <button class="main" onClick={() => void start(ctx, "new")}>Next {Math.min(progress.settings.setSize, left)} questions</button>
+                ? <NextSet {...ctx} />
                 : <button class="main" onClick={() => (retest > 0 ? void start(ctx, "retest") : go(""))}>{retest > 0 ? "Retest my mistakes" : "Done"}</button>}
         </main>
     );
@@ -304,7 +403,7 @@ function Topics({ bank, progress, section }: Ctx & { section: string }) {
                     const v = verdict(row, target);
                     const few = v === "Not enough yet";
                     return (
-                        <div class="stack" style={{ gap: 8, justifyContent: "center", minHeight: 82 }} key={row.topic}>
+                        <div class="stack" style={{ gap: "8px", justifyContent: "center", minHeight: "82px" }} key={row.topic}>
                             <div class="row"><b>{row.topic}</b><span class={few ? "muted" : ""} style={{ flex: "none" }}>{few ? v : `${percent(row)}%`}</span></div>
                             <Bar value={few ? 0 : percent(row)} tone={tone(v)} />
                             <span class="muted">{row.total === 0 ? "Not started" : `${row.right} right of ${row.total}`}</span>
@@ -318,7 +417,7 @@ function Topics({ bank, progress, section }: Ctx & { section: string }) {
 
 function SettingsScreen(ctx: Ctx) {
     const { bank, progress, change } = ctx;
-    const pick = (key: keyof Settings, label: string, values: number[], show: (v: number) => string) => (
+    const pick = (key: "dailyGoal" | "target", label: string, values: number[], show: (v: number) => string) => (
         <label class="field">{label}
             <select value={progress.settings[key]} onChange={(e) => {
                 const value = Number(e.currentTarget.value);
@@ -339,8 +438,7 @@ function SettingsScreen(ctx: Ctx) {
             <IconButton name="back" label="Back" onClick={() => go("")} />
             <h1>Settings</h1>
             <section class="card">
-                {pick("setSize", "Questions in a set", [5, 10, 20, 50], String)}
-                {pick("dailyGoal", "Daily target", [10, 20, 30, 50, 100], String)}
+                {pick("dailyGoal", "Daily target", DAILY, String)}
                 {pick("target", "Score target", [0.7, 0.75, 0.8, 0.85, 0.9], (v) => `${Math.round(v * 100)}%`)}
             </section>
             <h2>Question bank</h2>

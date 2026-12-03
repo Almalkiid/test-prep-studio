@@ -35,6 +35,19 @@ export const Bar = ({ value, tone }: { value: number; tone: string }) => (
     <div class={`bar ${tone}`}><i style={{ width: `${value}%` }} /></div>
 );
 
+export function Choices<T extends string | number>(p: { label: string; value: T; options: [T, string][]; onPick: (value: T) => void }) {
+    return (
+        <div class="stack" role="group" aria-label={p.label} style={{ gap: "8px" }}>
+            <b>{p.label}</b>
+            <div class="choices">
+                {p.options.map(([value, text]) => (
+                    <button key={value} aria-pressed={value === p.value} onClick={() => p.onPick(value)}>{text}</button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export function FileButton(p: {
     id: string; accept: string; multiple?: boolean; class: string; disabled?: boolean;
     onFiles: (files: File[]) => void; children: ComponentChildren;

@@ -42,8 +42,17 @@ export interface CurrentSet {
     index: number;
 }
 
-export interface Settings {
+/** How a set is shared out: by exam share, the same from each, or any questions */
+export type Mix = "exam" | "equal" | "random";
+
+export interface SetChoice {
     setSize: number;
+    mix: Mix;
+    /** The chosen topics, as topicKey gives them. Empty means all */
+    topics: string[];
+}
+
+export interface Settings extends SetChoice {
     dailyGoal: number;
     /** 0 to 1 */
     target: number;
