@@ -1,3 +1,4 @@
+import { withFullNames } from "../src/core/hock";
 import { expect, it } from "vitest";
 
 import { emptyProgress, finishSet, newSet, readBackup, setAnswer, upgrade } from "../src/core/session";
@@ -25,4 +26,13 @@ it("restores its own backup and refuses anything else", () => {
 it("keeps progress saved before the set choices existed", () => {
     const old = { ...emptyProgress(), settings: { setSize: 20, dailyGoal: 30, target: 0.9 } } as ReturnType<typeof emptyProgress>;
     expect(upgrade(old).settings).toEqual({ setSize: 20, dailyGoal: 30, target: 0.9, mix: "exam", topics: [] });
+});
+it("gives a bank and choices saved with short section names their full names", () => {
+    const q = { id: "1", section: "Supervision", topic: "T", unit: "", text: "", options: ["a", "b"], answer: 0, explanation: "" };
+    const bank = withFullNames({ name: "CIA Part 2", sections: [{ name: "Supervision", weight: 10 }], questions: [q] });
+    expect([bank.sections[0].name, bank.questions[0].section]).toEqual(Array(2).fill("Engagement Supervision and Communication"));
+    const old = emptyProgress();
+    old.settings.topics = ["Supervision\nT", "Engagement Planning\nU"];
+    expect(upgrade(old).settings.topics).toEqual(["Engagement Supervision and Communication\nT", "Engagement Planning\nU"]);
+    expect(upgrade(upgrade(old))).toEqual(upgrade(old));
 });

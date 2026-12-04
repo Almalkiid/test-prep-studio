@@ -13,7 +13,7 @@ describe("reading a bank", () => {
         const { name, questions } = parseHock(SAMPLE);
         expect(name).toBe("CIA Part 2");
         expect(questions).toEqual([{
-            id: "CIA25 1.1", topic: "Counting Things", unit: "Study Unit 9: Fruit", section: "Information Gathering",
+            id: "CIA25 1.1", topic: "Counting Things", unit: "Study Unit 9: Fruit", section: "Information Gathering, Analysis, and Evaluation",
             text: "How many apples are in the box?", options: ["One", "Two, which is correct"], answer: 1,
             explanation: "There are two apples.",
         }]);

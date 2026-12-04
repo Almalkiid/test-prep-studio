@@ -1,10 +1,12 @@
 import { get, setMany, update } from "idb-keyval";
 
+import { withFullNames } from "./core/hock";
 import { emptyProgress, upgrade } from "./core/session";
 import type { Backup, Bank, Progress } from "./core/types";
 
 export async function load(): Promise<{ bank: Bank | null; progress: Progress }> {
-    return { bank: (await get<Bank>("bank")) ?? null, progress: upgrade((await get<Progress>("progress")) ?? emptyProgress()) };
+    const bank = await get<Bank>("bank");
+    return { bank: bank === undefined ? null : withFullNames(bank), progress: upgrade((await get<Progress>("progress")) ?? emptyProgress()) };
 }
 
 /** Changes the saved progress in one step, starting from what is stored, so two open tabs cannot undo each other. */
@@ -16,7 +18,7 @@ export async function changeProgress(change: (p: Progress) => Progress): Promise
 
 export async function changeBank(change: (b: Bank | null) => Bank): Promise<Bank> {
     let next!: Bank;
-    await update<Bank>("bank", (saved) => (next = change(saved ?? null)));
+    await update<Bank>("bank", (saved) => (next = change(saved === undefined ? null : withFullNames(saved))));
     return next;
 }
 

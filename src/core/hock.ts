@@ -3,9 +3,25 @@ import type { Bank, Question, Section } from "./types";
 /** CIA Part 2: the last study unit of each section, and the section's share of the exam. */
 const CIA_PART_2 = [
     { name: "Engagement Planning", weight: 50, lastUnit: 7 },
-    { name: "Information Gathering", weight: 40, lastUnit: 15 },
-    { name: "Supervision", weight: 10, lastUnit: 17 },
+    { name: "Information Gathering, Analysis, and Evaluation", weight: 40, lastUnit: 15 },
+    { name: "Engagement Supervision and Communication", weight: 10, lastUnit: 17 },
 ];
+
+/** The first version shortened two names, and banks saved then still have them. */
+const SHORT_NAMES: Record<string, string> = {
+    "Information Gathering": CIA_PART_2[1].name,
+    Supervision: CIA_PART_2[2].name,
+};
+export const fullName = (section: string) => SHORT_NAMES[section] ?? section;
+
+export function withFullNames(bank: Bank): Bank {
+    if (bank.name !== "CIA Part 2") return bank;
+    return {
+        ...bank,
+        sections: bank.sections.map((s) => ({ ...s, name: fullName(s.name) })),
+        questions: bank.questions.map((q) => ({ ...q, section: fullName(q.section) })),
+    };
+}
 
 export interface Parsed {
     name: string;

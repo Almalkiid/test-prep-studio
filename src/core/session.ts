@@ -1,11 +1,19 @@
+import { fullName } from "./hock";
 import type { Answer, Attempt, Backup, Bank, CurrentSet, Progress } from "./types";
 
 export const emptyProgress = (): Progress => ({
     version: 1, attempts: [], current: null, last: null, settings: { setSize: 10, mix: "exam", topics: [], dailyGoal: 50, target: 0.8 },
 });
 
-/** Progress saved by an older version gets the settings it did not have. */
-export const upgrade = (p: Progress): Progress => ({ ...p, settings: { ...emptyProgress().settings, ...p.settings } });
+/** Progress saved by an older version gets the settings it did not have, and the full section names. */
+export function upgrade(p: Progress): Progress {
+    const settings = { ...emptyProgress().settings, ...p.settings };
+    const topics = settings.topics.map((key) => {
+        const [section, topic] = key.split("\n");
+        return `${fullName(section)}\n${topic}`;
+    });
+    return { ...p, settings: { ...settings, topics } };
+}
 
 export const newSet = (kind: CurrentSet["kind"], ids: string[]): CurrentSet => ({
     kind, ids, index: 0, answers: ids.map(() => ({ chosen: null, sure: true })),
