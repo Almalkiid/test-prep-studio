@@ -55,15 +55,16 @@ export function pickNext(bank: Bank, attempts: Attempt[], choice: SetChoice, ran
     const unseen = unseenIn(bank, attempts, topics);
     if (mix === "random") return shuffle(unseen, random).slice(0, setSize).map((q) => q.id);
 
-    // Equal shares go to what was ticked: a whole section counts once, and so does a topic ticked on its own
+    const chosen = new Set(topics);
+    const whole = (questions: Question[]) => topics.length === 0 || questions.every((q) => chosen.has(topicKey(q)));
+    // Equal shares go to what was ticked: a whole section counts once, and so does a whole unit, or a topic on its own
     const groups = bank.sections.flatMap((s) => {
         const pool = unseen.filter((q) => q.section === s.name);
-        const all = new Set(bank.questions.filter((q) => q.section === s.name).map(topicKey));
-        const ticked = [...all].filter((key) => topics.includes(key));
-        if (mix === "exam" || topics.length === 0 || ticked.length === all.size) {
-            return [{ weight: mix === "equal" ? 1 : s.weight, pool }];
-        }
-        return ticked.map((key) => ({ weight: 1, pool: pool.filter((q) => topicKey(q) === key) }));
+        const inSection = bank.questions.filter((q) => q.section === s.name);
+        if (mix === "exam" || whole(inSection)) return [{ weight: mix === "equal" ? 1 : s.weight, pool }];
+        const wholeUnits = new Set(inSection.map((q) => q.unit).filter((unit) => whole(inSection.filter((q) => q.unit === unit))));
+        const part = (q: Question) => (wholeUnits.has(q.unit) ? q.unit : topicKey(q));
+        return [...new Set(pool.map(part))].map((key) => ({ weight: 1, pool: pool.filter((q) => part(q) === key) }));
     });
     const counts = quotas(groups.map((g) => g.weight), groups.map((g) => g.pool.length), setSize, random);
     const first = firstAnswers(attempts);

@@ -87,6 +87,14 @@ describe("choosing questions", () => {
         const ids = pickNext(bank, [], choice(10, { topics, mix: "equal" }));
         expect(ids.filter((id) => id.startsWith("A"))).toHaveLength(5);
     });
+    it("counts a whole unit once, next to a topic ticked on its own", () => {
+        const bank = makeBank({ A: 100 }, 10);
+        // Topics 0 to 3 are one unit, and the rest another
+        for (const q of bank.questions) q.unit = Number(q.topic.slice(-1)) < 4 ? "Unit 1" : "Unit 2";
+        const topics = [0, 1, 2, 3, 7].map((i) => `A\nA topic ${i}`);
+        const ids = pickNext(bank, [], choice(10, { topics, mix: "equal" }));
+        expect(bank.questions.filter((q) => ids.includes(q.id) && q.unit === "Unit 1")).toHaveLength(5);
+    });
     it("splits equally between sections when every topic is chosen", () => {
         const ids = pickNext(makeBank({ A: 700, B: 490 }), [], choice(10, { mix: "equal" }));
         expect(ids.filter((id) => id.startsWith("A"))).toHaveLength(5);

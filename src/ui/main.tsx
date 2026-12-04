@@ -1,12 +1,12 @@
 import "./app.css";
 
-import { render } from "preact";
+import { type ComponentChildren, render } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
 import { pickNext, pickRetest, topicKey, unseenIn } from "../core/pick";
 import { answeredToday, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
 import { answered, finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
-import type { Bank, CurrentSet, Mix, Progress } from "../core/types";
+import type { Bank, CurrentSet, Mix, Progress, Question } from "../core/types";
 import { changeProgress, load, restore } from "../store";
 import { loadPdfs } from "./load-files";
 import { Bar, Choices, FileButton, Icon, IconButton, Pill, Ring, tone } from "./parts";
@@ -132,7 +132,7 @@ function Setup(ctx: Ctx) {
     const [mix, setMix] = useState<Mix>(saved.mix);
     const [daily, setDaily] = useState(saved.dailyGoal);
     const [ticked, setTicked] = useState(new Set(known.length === 0 ? all : known));
-    const [open, setOpen] = useState("");
+    const [open, setOpen] = useState<string[]>([]);
     const unseen = unseenIn(bank, progress.attempts, []);
     const ready = Math.min(size, unseen.filter((q) => ticked.has(topicKey(q))).length);
     const dropped = answered(progress.current);
@@ -140,6 +140,30 @@ function Setup(ctx: Ctx) {
         const next = new Set(ticked);
         for (const key of keys) if (on) next.add(key); else next.delete(key);
         setTicked(next);
+    };
+    /** A tick box for a section, unit or topic, which can open to show what is inside it. */
+    const row = (id: string, name: string, inside: Question[], level: number, parts = 0, part = "", children?: () => ComponentChildren) => {
+        const keys = [...new Set(inside.map(topicKey))];
+        const on = keys.filter((key) => ticked.has(key)).length;
+        const left = unseen.filter((q) => keys.includes(topicKey(q))).length;
+        const shown = open.includes(id);
+        return (
+            <div key={id}>
+                <div class={`row level${level}`}>
+                    <label class="tick">
+                        <input type="checkbox" checked={on === keys.length} onChange={() => tick(keys, on !== keys.length)}
+                            ref={(box) => { if (box !== null) box.indeterminate = on > 0 && on < keys.length; }} />
+                        <span class="stack">{level === 0 ? <b>{name}</b> : name}<span class="muted">{n(left)} left</span></span>
+                    </label>
+                    {children !== undefined && (
+                        <button class="link" aria-expanded={shown} aria-label={`${shown ? "Hide" : "Show"} the ${part}s in ${name}`}
+                            onClick={() => setOpen(shown ? open.filter((x) => x !== id) : [...open, id])}>
+                            {shown ? "Hide" : `${parts} ${part}${parts === 1 ? "" : "s"}`}</button>
+                    )}
+                </div>
+                {shown && children?.()}
+            </div>
+        );
     };
     const begin = async () => {
         const topics = ticked.size === all.length ? [] : [...ticked];
@@ -167,30 +191,14 @@ function Setup(ctx: Ctx) {
             </div>
             <section class="card list">
                 {bank.sections.map((s) => {
-                    const left = unseen.filter((q) => q.section === s.name);
-                    const keys = all.filter((key) => key.startsWith(`${s.name}\n`));
-                    const on = keys.filter((key) => ticked.has(key)).length;
-                    const shown = open === s.name;
-                    return (
-                        <div key={s.name}>
-                            <div class="row">
-                                <label class="tick">
-                                    <input type="checkbox" checked={on === keys.length} onChange={() => tick(keys, on !== keys.length)}
-                                        ref={(box) => { if (box !== null) box.indeterminate = on > 0 && on < keys.length; }} />
-                                    <span class="stack"><b>{s.name}</b><span class="muted">{n(left.length)} left</span></span>
-                                </label>
-                                <button class="link" aria-expanded={shown} aria-label={`Topics in ${s.name}`} onClick={() => setOpen(shown ? "" : s.name)}>
-                                    {shown ? "Hide" : `${on} of ${keys.length}`}</button>
-                            </div>
-                            {shown && keys.map((key) => (
-                                <label class="tick sub" key={key}>
-                                    <input type="checkbox" checked={ticked.has(key)} onChange={() => tick([key], !ticked.has(key))} />
-                                    <span class="stack">{key.slice(s.name.length + 1)}
-                                        <span class="muted">{left.filter((q) => topicKey(q) === key).length} left</span></span>
-                                </label>
-                            ))}
-                        </div>
-                    );
+                    const inSection = bank.questions.filter((q) => q.section === s.name);
+                    const units = [...new Set(inSection.map((q) => q.unit))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+                    return row(s.name, s.name, inSection, 0, units.length, "unit", () => units.map((unit) => {
+                        const inUnit = inSection.filter((q) => q.unit === unit);
+                        const topics = [...new Set(inUnit.map((q) => q.topic))];
+                        return row(`${s.name}\n${unit}`, unit.replace("Study Unit", "Unit"), inUnit, 1, topics.length, "topic", () =>
+                            topics.map((topic) => row(`${s.name}\n${unit}\n${topic}`, topic, inUnit.filter((q) => q.topic === topic), 2)));
+                    }));
                 })}
             </section>
             <div class="grow" />

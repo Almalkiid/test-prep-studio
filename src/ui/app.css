@@ -88,7 +88,9 @@ h2 { font-size: 17px; font-weight: 700; }
 .link { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
 .tick { flex: 1; min-height: 46px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .tick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
-.tick.sub { padding: 7px 0 7px 34px; font-size: 14px; }
+.tick { padding: 5px 0; }
+.level1 { padding-left: 20px; font-size: 14px; }
+.level2 { padding-left: 40px; font-size: 14px; }
 .file { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.main, label.plain { display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .file:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
