@@ -1,9 +1,12 @@
 import type { ComponentChildren } from "preact";
+import { useId } from "preact/hooks";
 
 import type { Verdict } from "../core/score";
 
 const PATHS = {
     close: "M6 6l12 12M18 6 6 18", back: "M19 12H5M11 6l-6 6 6 6", next: "m9 6 6 6-6 6",
+    add: "M12 5v14M5 12h14", file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4",
+    spark: "M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8zM19 16v5M16.5 18.5h5",
     retest: "M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5",
     settings: "M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 0-4 0 2 2 0 0 0 4 0M10 17a2 2 0 1 0-4 0 2 2 0 0 0 4 0",
 };
@@ -17,14 +20,28 @@ export const IconButton = (p: { name: keyof typeof PATHS; label: string; onClick
     <button class="icon" aria-label={p.label} onClick={p.onClick}><Icon name={p.name} /></button>
 );
 
-export function Ring({ value, color }: { value: number; color: string }) {
-    const around = 2 * Math.PI * 34;
+/** Every dot is a question. Answered ones fill it from the centre, in the order they were answered. */
+export function Bloom({ total, marks }: { total: number; marks: boolean[] }) {
+    const id = useId();
+    const gap = 94 / Math.sqrt(total);
+    const size = Math.min(gap, gap * 0.6 + 2);
+    const dots = (mark: boolean | undefined) => Array.from({ length: total }, (_, i) => {
+        if (marks[i] !== mark) return "";
+        const far = gap * Math.sqrt(i + 0.5);
+        const turn = i * 2.399963; // The golden angle, which spaces the dots evenly
+        return `M${(far * Math.cos(turn)).toFixed(2)} ${(far * Math.sin(turn)).toFixed(2)}h0`;
+    }).join("");
+    const right = dots(true);
+    const paint = `url(#${id})`;
     return (
-        <svg class="ring" role="img" aria-label={`${value} percent`} width="80" height="80" viewBox="0 0 80 80">
-            <circle cx="40" cy="40" r="34" fill="none" stroke="var(--track)" stroke-width="8" />
-            {value > 0 && <circle cx="40" cy="40" r="34" fill="none" stroke={color} stroke-width="8" stroke-linecap="round"
-                stroke-dasharray={`${(around * value) / 100} ${around}`} transform="rotate(-90 40 40)" />}
-            <text x="40" y="46" text-anchor="middle" font-size="17">{value}%</text>
+        <svg class="bloom" aria-hidden="true" viewBox="-100 -100 200 200" fill="none" stroke-linecap="round">
+            <radialGradient id={id} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="100">
+                <stop offset="0" stop-color="var(--one)" /><stop offset="1" stop-color="var(--two)" />
+            </radialGradient>
+            <path d={dots(undefined)} stroke={paint} stroke-width={size * 0.85} opacity={marks.length === 0 ? 0.95 : 0.75} />
+            <path d={right} stroke={paint} stroke-width={size * 2.2} opacity="0.16" />
+            <path d={right} stroke="var(--lit)" stroke-width={size * 1.2} />
+            <path d={dots(false)} stroke="var(--miss)" stroke-width={size * 1.2} />
         </svg>
     );
 }

@@ -4,12 +4,12 @@ import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { instructions, readCreated } from "../core/created";
 import type { PdfReader } from "../core/pdf";
 import { pickNext, pickRetest, topicKey, unseenIn } from "../core/pick";
-import { answeredToday, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
+import { answeredToday, firstAnswers, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
 import { answered, finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
 import type { CurrentSet, Mix, Progress, Question } from "../core/types";
 import { addQuestions, changeProgress, load, openBackup, restore, type Subject } from "../store";
 import { loadPdfs } from "./load-files";
-import { Bar, Choices, FileButton, Icon, IconButton, Pill, Ring, tone } from "./parts";
+import { Bar, Bloom, Choices, FileButton, Icon, IconButton, Pill, tone } from "./parts";
 
 /** What the app needs from the place it runs in: a web page, or a tab in Obsidian. */
 export interface Host {
@@ -39,6 +39,13 @@ const goTo = (route: string) => { host.go(route); host.toTop(); };
 const go = (route: string) => goTo(base + route);
 const n = (value: number) => value.toLocaleString("en");
 const questions = (value: number) => `${n(value)} question${value === 1 ? "" : "s"}`;
+/** Each subject keeps its own colours. */
+const hue = (id: string) => `hue${[...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 4}`;
+/** Right or wrong for each question answered, oldest first. */
+const marksOf = (all: Question[], { attempts }: Progress) => {
+    const ids = new Set(all.map((q) => q.id));
+    return [...firstAnswers(attempts).values()].filter((a) => ids.has(a.id)).map((a) => a.right);
+};
 const DAILY = [10, 20, 30, 50, 100];
 const letter = (i: number) => "ABCDEFGH"[i];
 
@@ -101,18 +108,17 @@ function Subjects({ subjects, notice }: { subjects: Subject[]; notice: string })
             {subjects.map(({ id, bank, progress }) => {
                 const score = scoreOf(bank.questions, progress.attempts);
                 return (
-                    <button class="card subject" key={id} onClick={() => goTo(baseOf(id))}>
-                        <Ring value={Math.floor((score.total / bank.questions.length) * 100)} color="var(--accent)" />
-                        <span class="stack" style={{ flex: "1" }}>
-                            <b>{bank.name}</b>
+                    <button class={`hero subject ${hue(id)}`} key={id} onClick={() => goTo(baseOf(id))}>
+                        <Bloom total={bank.questions.length} marks={marksOf(bank.questions, progress)} />
+                        <b>{bank.name}</b>
+                        <span class="stack">
+                            <span class="big">{score.total === 0 ? "Not started" : `Score ${percent(score)}%`}</span>
                             <span class="muted">{n(score.total)} of {questions(bank.questions.length)}</span>
-                            <span class="muted">{score.total === 0 ? "Not started" : `Score ${percent(score)}%`}</span>
                         </span>
-                        <Icon name="next" />
                     </button>
                 );
             })}
-            <button class="main" onClick={() => goTo("new")}>New subject</button>
+            <button class="plain with-icon" onClick={() => goTo("new")}><Icon name="add" />New subject</button>
         </main>
     );
 }
@@ -149,6 +155,7 @@ function NewSubject({ first, ...loading }: Loading & { first: boolean }) {
             <h1>{first ? "Test Prep Studio" : "New subject"}</h1>
             <Notice text={loading.notice} />
             <section class="card">
+                <span class="emblem"><Icon name="file" /></span>
                 <div class="stack"><h2>Load questions</h2><span class="muted">HOCK PDFs that show the answers, or a Test Prep Studio question file.</span></div>
                 <FileButton id="pdfs" accept=".pdf" multiple class="main" disabled={busy} onFiles={(files) => void run(async () => {
                     const { id, message } = await loadPdfs(await host.pdfReader(), files, loading.setNotice);
@@ -163,6 +170,7 @@ function NewSubject({ first, ...loading }: Loading & { first: boolean }) {
                 })}>Open a question file</FileButton>
             </section>
             <section class="card">
+                <span class="emblem"><Icon name="spark" /></span>
                 <div class="stack"><h2>Create questions</h2><span class="muted">From any book, with ChatGPT or Claude.</span></div>
                 <button class="plain" onClick={() => goTo("create")}>Create from a book</button>
             </section>
@@ -343,17 +351,14 @@ function Home(ctx: Ctx) {
                 <IconButton name="back" label="All subjects" onClick={() => goTo("")} />
                 <IconButton name="settings" label="Settings" onClick={() => go("settings")} />
             </div>
-            <h1>{bank.name}</h1>
             <Notice text={ctx.notice} />
-            <section class="card">
-                <div class="row" style={{ justifyContent: "flex-start", gap: "16px" }}>
-                    <Ring value={Math.floor((score.total / total) * 100)} color="var(--accent)" />
-                    <div class="stack">
-                        <span class="muted">Question bank</span>
-                        <span class="big">{n(score.total)} <small>/ {n(total)}</small></span>
-                        <span class="muted">{left === 0 ? "Bank finished" : `${n(left)} questions left`}</span>
-                    </div>
+            <section class={`hero ${hue(ctx.id)}`}>
+                <Bloom total={total} marks={marksOf(bank.questions, progress)} />
+                <div class="stack">
+                    <h1>{bank.name}</h1>
+                    <span class="muted">{left === 0 ? "Bank finished" : `${n(left)} questions left`}</span>
                 </div>
+                {score.total > 0 && <div class="key"><span class="right">{n(score.right)} right</span><span class="wrong">{n(score.total - score.right)} wrong</span></div>}
                 {set !== null
                     ? <>
                         <button class="main" onClick={() => go("question")}>Continue, {answered(set)} of {set.ids.length} answered</button>
@@ -475,8 +480,9 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
     return (
         <main class="page">
             <div class="row"><h1>Results</h1><IconButton name="close" label="Close" onClick={() => go("")} /></div>
-            <section class="card row" style={{ flexDirection: "row", justifyContent: "flex-start" }}>
-                <Ring value={value} color={value >= target * 100 ? "var(--green)" : "var(--orange)"} />
+            <section class={`hero result ${hue(ctx.id)}`}>
+                <Bloom total={items.length} marks={items.map((x) => x.right)} />
+                <span class="huge">{value}%</span>
                 <div class="stack">
                     <span class="big">{right} of {items.length} right</span>
                     <span class="muted">{items.length - right} wrong, {unsure.length} right but unsure</span>
