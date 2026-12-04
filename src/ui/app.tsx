@@ -1,11 +1,14 @@
 import { type ComponentChildren, render } from "preact";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
+import { instructions, readCreated } from "../core/created";
+import type { PdfReader } from "../core/pdf";
 import { pickNext, pickRetest, topicKey, unseenIn } from "../core/pick";
 import { answeredToday, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
 import { answered, finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
-import type { Bank, CurrentSet, Mix, Progress, Question } from "../core/types";
-import { changeProgress, load, restore } from "../store";
+import type { CurrentSet, Mix, Progress, Question } from "../core/types";
+import { addQuestions, changeProgress, load, openBackup, restore, type Subject } from "../store";
+import { loadPdfs } from "./load-files";
 import { Bar, Choices, FileButton, Icon, IconButton, Pill, Ring, tone } from "./parts";
 
 /** What the app needs from the place it runs in: a web page, or a tab in Obsidian. */
@@ -17,8 +20,9 @@ export interface Host {
     toTop(): void;
     /** Whether key presses are meant for the app */
     hasKeys(): boolean;
-    /** Only on the web. In Obsidian the notes are the backup, and PDFs are read on the web */
-    web?: { loadPdfs(files: File[], report: (text: string) => void): Promise<string> };
+    pdfReader(): Promise<PdfReader>;
+    /** In Obsidian the notes are the backup */
+    savesInNotes: boolean;
 }
 let host: Host;
 
@@ -28,27 +32,32 @@ export function mount(root: Element, place: Host): () => void {
     return () => render(null, root);
 }
 
-const go = (route: string) => { host.go(route); host.toTop(); };
+/** Where the subject on screen lives. Its screens give routes without it. */
+let base = "";
+const baseOf = (id: string) => `s/${encodeURIComponent(id)}/`;
+const goTo = (route: string) => { host.go(route); host.toTop(); };
+const go = (route: string) => goTo(base + route);
 const n = (value: number) => value.toLocaleString("en");
 const questions = (value: number) => `${n(value)} question${value === 1 ? "" : "s"}`;
 const DAILY = [10, 20, 30, 50, 100];
 const letter = (i: number) => "ABCDEFGH"[i];
 
-interface Ctx {
-    bank: Bank;
-    progress: Progress;
-    change: (f: (p: Progress) => Progress) => Promise<Progress>;
+interface Loading {
     reload: () => Promise<void>;
     notice: string;
     setNotice: (text: string) => void;
 }
 
+interface Ctx extends Loading, Subject {
+    change: (f: (p: Progress) => Progress) => Promise<Progress>;
+}
+
 function App() {
-    const [data, setData] = useState<{ bank: Bank | null; progress: Progress } | null>(null);
+    const [subjects, setSubjects] = useState<Subject[] | null>(null);
     const [route, setRoute] = useState(host.route());
     // Kept here, so a message outlives the screen that caused it
     const [notice, setNotice] = useState("");
-    const reload = async () => { setData(await load()); setRoute(host.route()); };
+    const reload = async () => { setSubjects(await load()); setRoute(host.route()); };
     useEffect(() => {
         void reload();
         const stop = host.listen(() => { setRoute(host.route()); setNotice(""); });
@@ -56,66 +65,152 @@ function App() {
         document.addEventListener("visibilitychange", onShow);
         return () => { stop(); document.removeEventListener("visibilitychange", onShow); };
     }, []);
-    if (data === null) return null;
-    if (data.bank === null) return <Welcome reload={reload} notice={notice} setNotice={setNotice} />;
+    if (subjects === null) return null;
+    const loading: Loading = { reload, notice, setNotice };
+    const [place, name = "", screen = "", part] = route.split("/");
+    const subject = subjects.find((s) => s.id === decodeURIComponent(name));
+    if (place === "create") return <Create {...loading} name={subject?.bank.name ?? ""} />;
+    if (place === "new" || subjects.length === 0) return <NewSubject {...loading} first={subjects.length === 0} />;
+    if (place !== "s" || subject === undefined) return <Subjects subjects={subjects} notice={notice} />;
+
+    base = baseOf(subject.id);
     const change: Ctx["change"] = async (f) => {
-        const progress = await changeProgress(f);
-        setData((d) => (d === null ? d : { ...d, progress }));
+        const progress = await changeProgress(subject.id, f);
+        setSubjects((all) => all?.map((s) => (s.id === subject.id ? { ...s, progress } : s)) ?? null);
         return progress;
     };
-    const ctx: Ctx = { bank: data.bank, progress: data.progress, change, reload, notice, setNotice };
-    if (route === "question" && data.progress.current !== null) return <QuestionScreen {...ctx} set={data.progress.current} />;
-    if (route === "results" && data.progress.last !== null) return <Results {...ctx} set={data.progress.last} />;
-    if (route === "setup") return <Setup {...ctx} />;
-    if (route === "settings") return <SettingsScreen {...ctx} />;
-    const section = route.startsWith("topics/") ? data.bank.sections[Number(route.slice(7))] : undefined;
+    const ctx: Ctx = { ...subject, ...loading, change };
+    if (screen === "question" && ctx.progress.current !== null) return <QuestionScreen {...ctx} set={ctx.progress.current} />;
+    if (screen === "results" && ctx.progress.last !== null) return <Results {...ctx} set={ctx.progress.last} />;
+    if (screen === "setup") return <Setup {...ctx} />;
+    if (screen === "settings") return <SettingsScreen {...ctx} />;
+    const section = screen === "topics" ? ctx.bank.sections[Number(part)] : undefined;
     if (section !== undefined) return <Topics {...ctx} section={section.name} />;
     return <Home {...ctx} />;
 }
 
-type Loading = Pick<Ctx, "reload" | "notice" | "setNotice">;
+function Subjects({ subjects, notice }: { subjects: Subject[]; notice: string }) {
+    const hour = new Date().getHours();
+    return (
+        <main class="page">
+            <div class="stack">
+                <h1>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h1>
+                <span class="muted">Your subjects</span>
+            </div>
+            <Notice text={notice} />
+            {subjects.map(({ id, bank, progress }) => {
+                const score = scoreOf(bank.questions, progress.attempts);
+                return (
+                    <button class="card subject" key={id} onClick={() => goTo(baseOf(id))}>
+                        <Ring value={Math.floor((score.total / bank.questions.length) * 100)} color="var(--accent)" />
+                        <span class="stack" style={{ flex: "1" }}>
+                            <b>{bank.name}</b>
+                            <span class="muted">{n(score.total)} of {questions(bank.questions.length)}</span>
+                            <span class="muted">{score.total === 0 ? "Not started" : `Score ${percent(score)}%`}</span>
+                        </span>
+                        <Icon name="next" />
+                    </button>
+                );
+            })}
+            <button class="main" onClick={() => goTo("new")}>New subject</button>
+        </main>
+    );
+}
+
+/** Goes to a subject that was just filled: a new one opens on the choices. Quietly, so the message stays. */
+async function openSubject(id: string, { reload }: Loading) {
+    const progress = (await load()).find((s) => s.id === id)?.progress;
+    host.go(baseOf(id) + (progress?.attempts.length === 0 ? "setup" : ""), true);
+    host.toTop();
+    await reload();
+}
 
 const Notice = ({ text }: { text: string }) =>
     text === "" ? null : <p class="note" role="status" style={{ whiteSpace: "pre-line" }}>{text}</p>;
 
-function Loader({ reload, notice, setNotice, first }: Loading & { first: boolean }) {
-    const { web } = host;
+/** Runs one job at a time, and says what happened. */
+function useWork({ setNotice }: Loading) {
     const [busy, setBusy] = useState(false);
     const run = async (work: () => Promise<string>) => {
         setBusy(true);
         try { setNotice(await work()); } catch { setNotice("That did not work. Nothing was changed."); }
         setBusy(false);
-        // A new bank opens on the choices, quietly, so the message stays
-        const { bank, progress } = await load();
-        if (first && bank !== null && progress.attempts.length === 0) host.go("setup", true);
-        await reload();
     };
+    return { busy, run };
+}
+
+const NOT_A_BACKUP = "That is not a Test Prep Studio question file. Nothing was changed.";
+
+function NewSubject({ first, ...loading }: Loading & { first: boolean }) {
+    const { busy, run } = useWork(loading);
     return (
-        <>
-            {web !== undefined && <FileButton id="pdfs" accept=".pdf" multiple class={first ? "main" : "plain"} disabled={busy}
-                onFiles={(files) => void run(() => web.loadPdfs(files, setNotice))}>{first ? "Choose PDFs" : "Add PDFs"}</FileButton>}
-            <FileButton id="backup" accept=".json" class="plain" disabled={busy} onFiles={([file]) => void run(async () => {
-                const backup = readBackup(await file.text());
-                if (backup === null) return "That is not a Test Prep Studio backup. Nothing was changed.";
-                await restore(backup);
-                return "Backup restored.";
-            })}>{first ? "Open a backup" : "Restore a backup"}</FileButton>
-            <Notice text={notice} />
-        </>
+        <main class="page">
+            {!first && <IconButton name="back" label="Back" onClick={() => goTo("")} />}
+            <h1>{first ? "Test Prep Studio" : "New subject"}</h1>
+            <Notice text={loading.notice} />
+            <section class="card">
+                <div class="stack"><h2>Load questions</h2><span class="muted">HOCK PDFs that show the answers, or a Test Prep Studio question file.</span></div>
+                <FileButton id="pdfs" accept=".pdf" multiple class="main" disabled={busy} onFiles={(files) => void run(async () => {
+                    const { id, message } = await loadPdfs(await host.pdfReader(), files, loading.setNotice);
+                    if (id !== null) await openSubject(id, loading);
+                    return message;
+                })}>Choose PDFs</FileButton>
+                <FileButton id="backup" accept=".json" class="plain" disabled={busy} onFiles={([file]) => void run(async () => {
+                    const backup = readBackup(await file.text());
+                    if (backup === null) return NOT_A_BACKUP;
+                    await openSubject(await openBackup(backup), loading);
+                    return `${questions(backup.bank.questions.length)} loaded.`;
+                })}>Open a question file</FileButton>
+            </section>
+            <section class="card">
+                <div class="stack"><h2>Create questions</h2><span class="muted">From any book, with ChatGPT or Claude.</span></div>
+                <button class="plain" onClick={() => goTo("create")}>Create from a book</button>
+            </section>
+        </main>
     );
 }
 
-const Welcome = (loading: Loading) => (
-    <main class="page">
-        <div class="grow" />
-        <h1>Test Prep Studio</h1>
-        <p class="muted" style={{ fontSize: "15px" }}>{host.web ? "Load your question bank to start. Choose the PDFs that show the answers." : "Open a Test Prep Studio backup to load your question bank."}</p>
-        <Loader {...loading} first />
-        <div class="grow" />
-    </main>
-);
+function Create({ name: subject, ...loading }: Loading & { name: string }) {
+    const [name, setName] = useState(subject);
+    const [count, setCount] = useState(20);
+    const [reply, setReply] = useState("");
+    const [copied, setCopied] = useState(false);
+    const { busy, run } = useWork(loading);
+    const title = name.trim();
+    const copy = () => run(async () => {
+        await navigator.clipboard.writeText(instructions(title, count));
+        setCopied(true);
+        return "";
+    });
+    const add = () => run(async () => {
+        const { questions: found, skipped } = readCreated(reply);
+        if (found.length === 0) return "No questions found. Paste the whole reply.";
+        await openSubject(await addQuestions(title, found), loading);
+        return `${questions(found.length)} added.${skipped > 0 ? ` ${skipped} could not be read.` : ""}`;
+    });
+    return (
+        <main class="page">
+            <IconButton name="back" label="Back" onClick={() => goTo(subject === "" ? "new" : `${base}settings`)} />
+            <h1>Create questions</h1>
+            <Notice text={loading.notice} />
+            <section class="card">
+                <label class="stack" style={{ gap: "8px" }}><b>Subject name</b>
+                    <input class="text" value={name} maxLength={80} placeholder="For example, CFA Level 1" disabled={subject !== ""}
+                        onInput={(e) => { setName(e.currentTarget.value); setCopied(false); }} /></label>
+                <Choices label="How many questions" value={count} onPick={(v) => { setCount(v); setCopied(false); }}
+                    options={[10, 20, 30, 50].map((v) => [v, String(v)])} />
+                <button class="main" disabled={busy || title === ""} onClick={() => void copy()}>{copied ? "Copied" : "1. Copy the instructions"}</button>
+            </section>
+            <section class="card">
+                <p><b>2. Open ChatGPT or Claude.</b> Attach your book, paste the instructions and send.</p>
+                <label class="stack" style={{ gap: "8px" }}><b>3. Paste the reply here</b>
+                    <textarea class="text" rows={5} value={reply} onInput={(e) => setReply(e.currentTarget.value)} /></label>
+                <button class="main" disabled={busy || title === "" || reply.trim() === ""} onClick={() => void add()}>Add questions</button>
+            </section>
+        </main>
+    );
+}
 
-/** A set with answers is only replaced when the person was told: that is the one passed as `drop`. */
 async function start(ctx: Ctx, kind: CurrentSet["kind"], drop: CurrentSet | null = null) {
     await ctx.change((p) => {
         if (answered(p.current) > 0 && p.current?.ids.join() !== drop?.ids.join()) return p;
@@ -210,11 +305,16 @@ function Setup(ctx: Ctx) {
                 {bank.sections.map((s) => {
                     const inSection = bank.questions.filter((q) => q.section === s.name);
                     const units = [...new Set(inSection.map((q) => q.unit))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+                    const topicRows = (inUnit: Question[], level: number) => [...new Set(inUnit.map((q) => q.topic))].map((topic) =>
+                        row(`${s.name}\n${topic}`, topic, inUnit.filter((q) => q.topic === topic), level));
+                    const topicCount = (inUnit: Question[]) => new Set(inUnit.map((q) => q.topic)).size;
+                    if (units.length === 1) {
+                        return row(s.name, s.name, inSection, 0, topicCount(inSection), "topic", () => topicRows(inSection, 1));
+                    }
                     return row(s.name, s.name, inSection, 0, units.length, "unit", () => units.map((unit) => {
                         const inUnit = inSection.filter((q) => q.unit === unit);
-                        const topics = [...new Set(inUnit.map((q) => q.topic))];
-                        return row(`${s.name}\n${unit}`, unit.replace("Study Unit", "Unit"), inUnit, 1, topics.length, "topic", () =>
-                            topics.map((topic) => row(`${s.name}\n${unit}\n${topic}`, topic, inUnit.filter((q) => q.topic === topic), 2)));
+                        return row(`${s.name}\n${unit}\n`, unit.replace("Study Unit", "Unit"), inUnit, 1, topicCount(inUnit), "topic",
+                            () => topicRows(inUnit, 2));
                     }));
                 })}
             </section>
@@ -235,18 +335,15 @@ function Home(ctx: Ctx) {
     const total = bank.questions.length;
     const left = total - score.total;
     const mistakes = pickRetest(bank, progress.attempts, total, now).length;
-    const hour = new Date().getHours();
     // A set with no answers yet has nothing to continue
     const set = answered(progress.current) > 0 ? progress.current : null;
     return (
         <main class="page">
             <div class="row">
-                <div class="stack">
-                    <h1>Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}</h1>
-                    <span class="muted">{bank.name}</span>
-                </div>
+                <IconButton name="back" label="All subjects" onClick={() => goTo("")} />
                 <IconButton name="settings" label="Settings" onClick={() => go("settings")} />
             </div>
+            <h1>{bank.name}</h1>
             <Notice text={ctx.notice} />
             <section class="card">
                 <div class="row" style={{ justifyContent: "flex-start", gap: "16px" }}>
@@ -446,6 +543,7 @@ function Topics({ bank, progress, section }: Ctx & { section: string }) {
 
 function SettingsScreen(ctx: Ctx) {
     const { bank, progress, change } = ctx;
+    const { busy, run } = useWork(ctx);
     const pick = (key: "dailyGoal" | "target", label: string, values: number[], show: (v: number) => string) => (
         <label class="field">{label}
             <select value={progress.settings[key]} onChange={(e) => {
@@ -470,15 +568,29 @@ function SettingsScreen(ctx: Ctx) {
                 {pick("dailyGoal", "Daily target", DAILY, String)}
                 {pick("target", "Score target", [0.7, 0.75, 0.8, 0.85, 0.9], (v) => `${Math.round(v * 100)}%`)}
             </section>
-            <h2>Question bank</h2>
-            <Loader {...ctx} first={false} />
+            <Notice text={ctx.notice} />
+            <h2>Add questions</h2>
+            <FileButton id="pdfs" accept=".pdf" multiple class="plain" disabled={busy} onFiles={(files) => void run(async () => {
+                const { message } = await loadPdfs(await host.pdfReader(), files, ctx.setNotice, bank.name);
+                await ctx.reload();
+                return message;
+            })}>Add PDFs</FileButton>
+            <button class="plain" onClick={() => goTo(`create/${encodeURIComponent(ctx.id)}`)}>Create from a book</button>
             <h2>Backup</h2>
-            {host.web
-                ? <>
-                    <p class="muted">One file with your questions and progress. Restoring it replaces what is on this device.</p>
+            {host.savesInNotes
+                ? <p class="muted">Your answers are saved in your notes.</p>
+                : <>
+                    <p class="muted">One file with this subject's questions and progress. Restoring it replaces them on this device.</p>
                     <button class="plain" onClick={save}>Save a backup</button>
-                </>
-                : <p class="muted">Your answers are saved in your notes. Restoring a backup adds its answers to them.</p>}
+                    <FileButton id="backup" accept=".json" class="plain" disabled={busy} onFiles={([file]) => void run(async () => {
+                        const backup = readBackup(await file.text());
+                        if (backup === null) return NOT_A_BACKUP;
+                        if (backup.bank.name !== bank.name) return `That backup is for ${backup.bank.name}. Nothing was changed.`;
+                        await restore(ctx.id, backup);
+                        await ctx.reload();
+                        return "Backup restored.";
+                    })}>Restore a backup</FileButton>
+                </>}
         </main>
     );
 }

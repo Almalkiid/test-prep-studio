@@ -40,6 +40,7 @@ h2 { font-size: 17px; font-weight: 700; }
 .main { min-height: 52px; width: 100%; padding: 0 24px; border: 0; border-radius: 15px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; box-shadow: 0 8px 18px -8px rgb(37 99 235 / 70%); }
 .main:active { transform: scale(0.99); }
 .main:disabled { opacity: 0.5; cursor: default; }
+.plain:disabled { opacity: 0.5; cursor: default; }
 .plain { min-height: 48px; padding: 0 20px; border: 1.5px solid var(--edge); border-radius: 15px; background: var(--card); font-weight: 600; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .tiles > div { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 6px; text-align: center; font-size: 12px; color: var(--muted); }
@@ -82,6 +83,9 @@ h2 { font-size: 17px; font-weight: 700; }
 .mistake { gap: 11px; }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .field select { min-height: 44px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--card); padding: 0 12px; }
+.subject { width: 100%; flex-direction: row; align-items: center; text-align: left; }
+.subject b { font-size: 17px; }
+.text { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--card); color: inherit; font: inherit; font-size: 16px; resize: vertical; }
 .choices { display: flex; gap: 8px; }
 .choices button { flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--card); font-size: 14px; font-weight: 600; }
 .choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }

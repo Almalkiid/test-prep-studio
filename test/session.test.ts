@@ -1,3 +1,5 @@
+import { bankNote, readBankNote } from "../src/core/answer-log";
+import { readCreated } from "../src/core/created";
 import { logHeader, logLines, notIn, readLogs } from "../src/core/answer-log";
 import { withFullNames } from "../src/core/hock";
 import { expect, it } from "vitest";
@@ -44,4 +46,16 @@ it("reads the answers of two devices once each, oldest first, and skips half-syn
     const all = readLogs([phone, mac]);
     expect(all.map((a) => a.id)).toEqual(["a", "c", "b"]);
     expect(notIn(all, [at("a", 1), at("a", 9)])).toEqual([at("a", 9)]);
+});
+it("reads an AI reply with text around it, a bad question, a repeat and a cut-off end", () => {
+    const q = (question: string, more = {}) => JSON.stringify({
+        section: "Ch 1", topic: "T", question, options: ["A. one {1}", "B) two \"x\"", "three", "four"], answer: "b", explanation: "Why", ...more,
+    });
+    const reply = `Here you go:\n\`\`\`json\n[${q("First?")}, ${q("No answer?", { answer: "F" })}, ${q("First?")}, ${q("Second?")}, {"section": "Ch`;
+    const { questions, skipped } = readCreated(reply);
+    expect(questions.map((x) => [x.text, x.answer, x.options[0], x.section])).toEqual([["First?", 1, "one {1}", "Ch 1"], ["Second?", 1, "one {1}", "Ch 1"]]);
+    expect(skipped).toBe(2);
+    expect(readCreated("Sorry, I cannot read the book.")).toEqual({ questions: [], skipped: 0 });
+    const bank = { name: "Book", sections: [{ name: "Ch 1", weight: 2 }], questions };
+    expect(readBankNote(bankNote(bank))).toEqual(bank);
 });

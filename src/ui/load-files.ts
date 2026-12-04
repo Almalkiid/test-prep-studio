@@ -1,18 +1,18 @@
-import { addToBank, checkFile, parseHock, type Parsed } from "../core/hock";
-import { pdfText } from "../core/pdf";
-import { changeBank } from "../store";
+import { checkFile, parseHock, type Parsed } from "../core/hock";
+import { pdfText, type PdfReader } from "../core/pdf";
+import type { Question } from "../core/types";
+import { addQuestions } from "../store";
 
-/** Reads question PDFs into the bank and returns what to tell the user. */
-export async function loadPdfs(files: File[], report: (text: string) => void): Promise<string> {
-    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+/** Reads question PDFs into a subject, and returns its id and what to tell the user. `only` is the one subject allowed. */
+export async function loadPdfs(
+    reader: PdfReader, files: File[], report: (text: string) => void, only?: string,
+): Promise<{ id: string | null; message: string }> {
     const parsed: Parsed[] = [];
     const problems: string[] = [];
     for (const [i, file] of files.entries()) {
         report(`Reading file ${i + 1} of ${files.length}`);
         try {
-            const result = parseHock(await pdfText(pdfjs, new Uint8Array(await file.arrayBuffer())));
+            const result = parseHock(await pdfText(reader, new Uint8Array(await file.arrayBuffer())));
             const { ok, problem } = checkFile(file.name, result);
             if (ok) parsed.push(result);
             if (problem !== null) problems.push(problem);
@@ -20,21 +20,14 @@ export async function loadPdfs(files: File[], report: (text: string) => void): P
             problems.push(`${file.name}: could not be opened`);
         }
     }
-    const names = new Set(parsed.map((p) => p.name));
-    if (names.size > 1) return "These files are from different exams. Load one exam at a time.";
-    let mixed = "";
-    let total = 0;
-    if (parsed.length > 0) {
-        await changeBank((bank) => {
-            if (bank !== null && bank.name !== parsed[0].name) {
-                mixed = `Your bank is ${bank.name}, and these files are ${parsed[0].name}. Nothing was added.`;
-                return bank;
-            }
-            const next = addToBank(bank, parsed);
-            total = next.questions.length;
-            return next;
-        });
+    if (parsed.length === 0) return { id: null, message: ["Nothing was added.", ...problems].join("\n") };
+    const { name } = parsed[0];
+    if (parsed.some((p) => p.name !== name)) return { id: null, message: "These files are from different exams. Load one exam at a time." };
+    if (only !== undefined && only !== name) {
+        return { id: null, message: `This subject is ${only}, and these files are ${name}. Nothing was added.` };
     }
-    if (mixed !== "") return mixed;
-    return [total > 0 ? `${total.toLocaleString("en")} questions in your bank.` : "Nothing was added.", ...problems].join("\n");
+    const questions: Question[] = parsed.flatMap((p) => p.questions);
+    const id = await addQuestions(name, questions);
+    const count = new Set(questions.map((q) => q.id)).size;
+    return { id, message: [`${count.toLocaleString("en")} questions loaded.`, ...problems].join("\n") };
 }

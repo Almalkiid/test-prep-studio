@@ -1,7 +1,6 @@
 import "./app.css";
 
 import { mount } from "./app";
-import { loadPdfs } from "./load-files";
 
 mount(document.getElementById("app")!, {
     route: () => location.hash.slice(1),
@@ -12,5 +11,11 @@ mount(document.getElementById("app")!, {
     },
     toTop: () => scrollTo(0, 0),
     hasKeys: () => true,
-    web: { loadPdfs },
+    pdfReader: async () => {
+        const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+        const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
+        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        return pdfjs;
+    },
+    savesInNotes: false,
 });

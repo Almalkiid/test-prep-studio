@@ -1,4 +1,4 @@
-import { ItemView, Plugin, type WorkspaceLeaf } from "obsidian";
+import { ItemView, loadPdfJs, Plugin, type WorkspaceLeaf } from "obsidian";
 
 import { type Host, mount } from "../ui/app";
 import css from "../ui/app.css?inline";
@@ -61,6 +61,8 @@ class StudioView extends ItemView {
             go: (route, quiet) => { this.route = route; if (!quiet) this.changed?.(); },
             listen: (changed) => { this.changed = changed; return () => { this.changed = null; }; },
             toTop: () => { frame.scrollTop = 0; },
+            pdfReader: () => loadPdfJs(),
+            savesInNotes: true,
             hasKeys: () => this.app.workspace.getActiveViewOfType(StudioView) === this,
         };
         const root = shadow.appendChild(createDiv());
