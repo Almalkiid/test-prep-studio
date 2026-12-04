@@ -1,3 +1,4 @@
+import { examScore } from "../src/core/score";
 import { bankNote, readBankNote } from "../src/core/answer-log";
 import { readCreated } from "../src/core/created";
 import { logHeader, logLines, notIn, readLogs } from "../src/core/answer-log";
@@ -58,4 +59,18 @@ it("reads an AI reply with text around it, a bad question, a repeat and a cut-of
     expect(readCreated("Sorry, I cannot read the book.")).toEqual({ questions: [], skipped: 0 });
     const bank = { name: "Book", sections: [{ name: "Ch 1", weight: 2 }], questions };
     expect(readBankNote(bankNote(bank))).toEqual(bank);
+});
+it("estimates the exam score with the exam's section weights", () => {
+    const sections = [{ name: "A", weight: 50 }, { name: "B", weight: 40 }, { name: "C", weight: 10 }];
+    const questions = sections.flatMap((s) => Array.from({ length: 20 }, (_, i) => (
+        { id: s.name + i, section: s.name, topic: "T", unit: "U", text: "", options: [], answer: 0, explanation: "" })));
+    const bank = { name: "CIA Part 2", sections, questions };
+    const score = (a: number, b: number, c: number, answered = 20) => examScore(bank, questions.flatMap((q) => {
+        const i = Number(q.id.slice(1));
+        return i < answered ? [{ id: q.id, at: 0, chosen: 0, sure: true, right: i < { A: a, B: b, C: c }[q.section]! }] : [];
+    }));
+    expect([score(0, 0, 0), score(15, 15, 15), score(20, 20, 20)]).toEqual([250, 600, 750]);
+    expect(score(20, 15, 0)).toBe(630); // 80% by weight, though 58% of the answers are right
+    expect(score(9, 9, 9, 9)).toBe("more");
+    expect(examScore({ ...bank, name: "CFA" }, [])).toBeNull();
 });

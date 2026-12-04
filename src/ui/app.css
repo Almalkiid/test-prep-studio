@@ -59,6 +59,8 @@ h2 { font-size: 17px; font-weight: 700; }
 .result { min-height: 188px; justify-content: flex-end; }
 .result .bloom { top: 14px; right: 16px; width: 130px; margin: 0; }
 .huge { font-size: 60px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; }
+.exam { display: flex; align-items: center; gap: 14px; }
+.exam .huge { font-size: 44px; }
 .key { display: flex; gap: 16px; font-size: 13px; font-weight: 600; }
 .key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 9px; background: var(--lit); }
 .key .wrong::before { background: var(--miss); }

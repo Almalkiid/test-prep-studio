@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { instructions, readCreated } from "../core/created";
 import type { PdfReader } from "../core/pdf";
 import { pickNext, pickRetest, topicKey, unseenIn } from "../core/pick";
-import { answeredToday, firstAnswers, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
+import { answeredToday, examScore, firstAnswers, openMistakes, percent, scoreOf, streak, topicRows, verdict } from "../core/score";
 import { answered, finishSet, newSet, readBackup, setAnswer, unanswered } from "../core/session";
 import type { CurrentSet, Mix, Progress, Question } from "../core/types";
 import { addQuestions, changeProgress, load, openBackup, restore, type Subject } from "../store";
@@ -336,12 +336,17 @@ function Setup(ctx: Ctx) {
     );
 }
 
+const ExamScore = ({ points }: { points: number }) => (
+    <div class="exam"><span class="huge">{points}</span><span class="muted">Estimated exam score<br />{points >= 600 ? "Pass" : "Below the pass mark"}. 600 of 750 passes</span></div>
+);
+
 function Home(ctx: Ctx) {
     const { bank, progress } = ctx;
     const now = Date.now();
     const score = scoreOf(bank.questions, progress.attempts);
     const total = bank.questions.length;
     const left = total - score.total;
+    const exam = examScore(bank, progress.attempts);
     const mistakes = pickRetest(bank, progress.attempts, total, now).length;
     // A set with no answers yet has nothing to continue
     const set = answered(progress.current) > 0 ? progress.current : null;
@@ -359,6 +364,8 @@ function Home(ctx: Ctx) {
                     <span class="muted">{left === 0 ? "Bank finished" : `${n(left)} questions left`}</span>
                 </div>
                 {score.total > 0 && <div class="key"><span class="right">{n(score.right)} right</span><span class="wrong">{n(score.total - score.right)} wrong</span></div>}
+                {typeof exam === "number" && <ExamScore points={exam} />}
+                {exam === "more" && <span class="muted">Answer 10 questions in every section to see your estimated exam score.</span>}
                 {set !== null
                     ? <>
                         <button class="main" onClick={() => go("question")}>Continue, {answered(set)} of {set.ids.length} answered</button>
@@ -474,6 +481,8 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
     const review = [...items.filter((x) => !x.right), ...unsure];
     const value = Math.round((right / Math.max(1, items.length)) * 100);
     const overall = scoreOf(bank.questions, progress.attempts);
+    // A set of 100 like the exam is enough for a score of its own
+    const exam = set.kind === "retest" ? null : examScore(bank, items.map(({ q, right, sure }) => ({ id: q.id, at: 0, chosen: 0, sure, right })));
     const target = progress.settings.target;
     const left = bank.questions.length - overall.total;
     const retest = openMistakes(progress.attempts, Date.now()).length;
@@ -487,6 +496,7 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
                     <span class="big">{right} of {items.length} right</span>
                     <span class="muted">{items.length - right} wrong, {unsure.length} right but unsure</span>
                 </div>
+                {typeof exam === "number" && <ExamScore points={exam} />}
             </section>
             <section class="card" style={{ gap: "13px" }}>
                 <div class="row"><b>Your score now</b><b>{percent(overall)}% of {n(overall.total)}</b></div>

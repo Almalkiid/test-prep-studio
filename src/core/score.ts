@@ -24,6 +24,26 @@ export function scoreOf(questions: Question[], attempts: Attempt[]): Score {
 
 export const percent = (s: Score) => (s.total === 0 ? 0 : Math.round((s.right / s.total) * 100));
 
+/**
+ * An estimate on the CIA exam's scale, where 600 of 750 passes: each section counts as much as it does in the exam.
+ * The IIA does not publish how right answers become a score. This takes 75% right as 600, and rounds down to a ten.
+ * "more" means a section has too few answers, and null that the exam's section weights are not known.
+ */
+export function examScore(bank: Bank, attempts: Attempt[]): number | "more" | null {
+    if (bank.name !== "CIA Part 2") return null;
+    let sum = 0;
+    let weights = 0;
+    for (const { name, weight } of bank.sections) {
+        const { right, total } = scoreOf(bank.questions.filter((q) => q.section === name), attempts);
+        if (total < ENOUGH) return "more";
+        sum += (weight * right) / total;
+        weights += weight;
+    }
+    const share = sum / weights;
+    const points = share < 0.75 ? 250 + (share / 0.75) * 350 : 600 + ((share - 0.75) / 0.25) * 150;
+    return Math.floor(points / 10 + 1e-9) * 10;
+}
+
 /** The low end of the range the true score is in (Wilson, 95% one-sided). */
 export function lowEnd({ right, total }: Score): number {
     if (total === 0) return 0;
