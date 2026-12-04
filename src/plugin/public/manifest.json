@@ -1,0 +1,9 @@
+{
+  "id": "test-prep-studio",
+  "name": "Test Prep Studio",
+  "version": "0.1.0",
+  "minAppVersion": "1.13.0",
+  "description": "Practice questions from your own question bank, with your answers saved in your notes.",
+  "author": "Almalkiid",
+  "isDesktopOnly": false
+}

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:plugin": "tsc --noEmit && vite build -c vite.plugin.config.ts",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "obsidian": "^1.16.0",
     "typescript": "~5.9",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

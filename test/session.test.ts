@@ -1,3 +1,4 @@
+import { logHeader, logLines, notIn, readLogs } from "../src/core/answer-log";
 import { withFullNames } from "../src/core/hock";
 import { expect, it } from "vitest";
 
@@ -35,4 +36,12 @@ it("gives a bank and choices saved with short section names their full names", (
     old.settings.topics = ["Supervision\nT", "Engagement Planning\nU"];
     expect(upgrade(old).settings.topics).toEqual(["Engagement Supervision and Communication\nT", "Engagement Planning\nU"]);
     expect(upgrade(upgrade(old))).toEqual(upgrade(old));
+});
+it("reads the answers of two devices once each, oldest first, and skips half-synced lines", () => {
+    const at = (id: string, when: number) => ({ id, at: when, chosen: 1, sure: true, right: false });
+    const phone = logHeader("iphone-1") + logLines([at("a", 1), at("b", 3)]);
+    const mac = logHeader("mac-1") + logLines([at("c", 2), at("a", 1)]) + '{"id":"d","at';
+    const all = readLogs([phone, mac]);
+    expect(all.map((a) => a.id)).toEqual(["a", "c", "b"]);
+    expect(notIn(all, [at("a", 1), at("a", 9)])).toEqual([at("a", 9)]);
 });
