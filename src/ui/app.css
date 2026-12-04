@@ -86,6 +86,8 @@ h2 { font-size: 17px; font-weight: 700; }
 .choices button { flex: 1 1 auto; min-height: 44px; padding: 0 6px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--card); font-size: 14px; font-weight: 600; }
 .choices button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .link { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
+.link svg { width: 16px; height: 16px; margin-left: 4px; vertical-align: -3px; transform: rotate(90deg); }
+.link[aria-expanded="true"] svg { transform: rotate(-90deg); }
 .tick { flex: 1; min-height: 46px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .tick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
 .tick { padding: 5px 0; }

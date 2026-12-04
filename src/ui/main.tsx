@@ -132,7 +132,7 @@ function Setup(ctx: Ctx) {
     const [mix, setMix] = useState<Mix>(saved.mix);
     const [daily, setDaily] = useState(saved.dailyGoal);
     const [ticked, setTicked] = useState(new Set(known.length === 0 ? all : known));
-    const [open, setOpen] = useState<string[]>([]);
+    const [open, setOpen] = useState(bank.sections.map((s) => s.name));
     const unseen = unseenIn(bank, progress.attempts, []);
     const ready = Math.min(size, unseen.filter((q) => ticked.has(topicKey(q))).length);
     const dropped = answered(progress.current);
@@ -158,7 +158,7 @@ function Setup(ctx: Ctx) {
                     {children !== undefined && (
                         <button class="link" aria-expanded={shown} aria-label={`${shown ? "Hide" : "Show"} the ${part}s in ${name}`}
                             onClick={() => setOpen(shown ? open.filter((x) => x !== id) : [...open, id])}>
-                            {shown ? "Hide" : `${parts} ${part}${parts === 1 ? "" : "s"}`}</button>
+                            {parts} {part}{parts === 1 ? "" : "s"}<Icon name="next" /></button>
                     )}
                 </div>
                 {shown && children?.()}
