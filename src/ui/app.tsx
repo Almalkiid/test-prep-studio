@@ -23,6 +23,8 @@ export interface Host {
     pdfReader(): Promise<PdfReader>;
     /** In Obsidian the notes are the backup */
     savesInNotes: boolean;
+    /** Opens the flashcards for a topic, in Obsidian. False when there are none. */
+    studyCards?(unit: string, topic: string): Promise<boolean>;
 }
 let host: Host;
 
@@ -129,6 +131,17 @@ async function openSubject(id: string, { reload }: Loading) {
     host.go(baseOf(id) + (progress?.attempts.length === 0 ? "setup" : ""), true);
     host.toTop();
     await reload();
+}
+
+/** Opens the flashcards for a topic. Only in Obsidian, where they are. */
+function StudyCards({ unit, topic, setNotice }: { unit: string; topic: string; setNotice: (text: string) => void }) {
+    const study = host.studyCards;
+    if (study === undefined) return null;
+    const open = async () => {
+        const found = await study(unit, topic).catch(() => false);
+        setNotice(found ? "" : `No flashcards found for ${unit.replace("Study Unit", "Unit")}.`);
+    };
+    return <button class="link" style={{ alignSelf: "flex-start" }} onClick={() => void open()}>Study these cards</button>;
 }
 
 const Notice = ({ text }: { text: string }) =>
@@ -511,6 +524,7 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
                     );
                 })}
             </section>
+            <Notice text={ctx.notice} />
             {review.length > 0 && <h2>To review</h2>}
             {review.map(({ q, chosen, right: ok }) => (
                 <section class="card mistake" key={q.id}>
@@ -519,6 +533,7 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
                     <p class="note good">Correct: {letter(q.answer)}. {q.options[q.answer]}</p>
                     <p>{q.explanation}</p>
                     <span class="muted">{q.unit}</span>
+                    <StudyCards unit={q.unit} topic={q.topic} setNotice={ctx.setNotice} />
                 </section>
             ))}
             <div class="grow" />
@@ -529,7 +544,7 @@ function Results(ctx: Ctx & { set: CurrentSet }) {
     );
 }
 
-function Topics({ bank, progress, section }: Ctx & { section: string }) {
+function Topics({ bank, progress, section, notice, setNotice }: Ctx & { section: string }) {
     const target = progress.settings.target;
     const own = scoreOf(bank.questions.filter((q) => q.section === section), progress.attempts);
     return (
@@ -540,15 +555,18 @@ function Topics({ bank, progress, section }: Ctx & { section: string }) {
                     <span class="muted">{percent(own)}% of {n(own.total)}. Target {Math.round(target * 100)}%</span></div>
                 <Pill verdict={verdict(own, target)} />
             </div>
+            <Notice text={notice} />
             <section class="card list">
                 {topicRows(bank, section, progress.attempts).map((row) => {
                     const v = verdict(row, target);
                     const few = v === "Not enough yet";
+                    const unit = bank.questions.find((q) => q.section === section && q.topic === row.topic)?.unit ?? "";
                     return (
                         <div class="stack" style={{ gap: "8px", justifyContent: "center", minHeight: "82px" }} key={row.topic}>
                             <div class="row"><b>{row.topic}</b><span class={few ? "muted" : ""} style={{ flex: "none" }}>{few ? v : `${percent(row)}%`}</span></div>
                             <Bar value={few ? 0 : percent(row)} tone={tone(v)} />
                             <span class="muted">{row.total === 0 ? "Not started" : `${row.right} right of ${row.total}`}</span>
+                            {(v === "Not yet" || v === "Almost") && <StudyCards unit={unit} topic={row.topic} setNotice={setNotice} />}
                         </div>
                     );
                 })}
