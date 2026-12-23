@@ -38,14 +38,18 @@ enum Palette {
     static let miss = Color(hex: 0xff9d5c)
 }
 
-/// Each subject keeps its own colours on the dark panel.
+/// Each exam part has its own colours, and so does each subject that is not for one.
 struct Hue {
     let one: Color, two: Color, lit: Color
-    private static let all: [(UInt32, UInt32, UInt32)] = [
-        (0xffd6f0, 0xb04dff, 0xfff0fa), (0x8df0ff, 0x4a6bff, 0xd8fbff), (0xd7ffb0, 0x16a37f, 0xf3ffe6), (0xcfd4ff, 0x6d5cff, 0xf0f1ff),
+    /// For text on the card
+    let ink: Color
+    private static let all: [(UInt32, UInt32, UInt32, UInt32)] = [
+        (0xffd6f0, 0xb04dff, 0xfff0fa, 0x7c22c9), (0x8df0ff, 0x4a6bff, 0xd8fbff, 0x2f4fe0),
+        (0xd7ffb0, 0x16a37f, 0xf3ffe6, 0x0b7358), (0xcfd4ff, 0x6d5cff, 0xf0f1ff, 0x4f3fe0),
     ]
+    private static let parts = [1: 2, 2: 3, 3: 0]
     init(_ name: String) {
-        let c = Self.all[name.unicodeScalars.reduce(1) { $0 + Int($1.value) } % Self.all.count]
-        one = Color(hex: c.0); two = Color(hex: c.1); lit = Color(hex: c.2)
+        let c = Self.all[examPart(name).flatMap { Self.parts[$0] } ?? name.unicodeScalars.reduce(1) { $0 + Int($1.value) } % Self.all.count]
+        one = Color(hex: c.0); two = Color(hex: c.1); lit = Color(hex: c.2); ink = Color(light: c.3, dark: c.0)
     }
 }

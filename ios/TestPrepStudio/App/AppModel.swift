@@ -10,7 +10,9 @@ struct Play: Identifiable { let id: String }
 final class AppModel {
     private(set) var subjects: [Subject] = []
     var path: [Route] = []
-    var play: Play?
+    var play: Play? { didSet { if let play { last = play.id; if !Self.trial { UserDefaults.standard.set(play.id, forKey: "last") } } } }
+    /// The subject whose set was opened last
+    private(set) var last = UserDefaults.standard.string(forKey: "last")
     /// What the last job did, shown until the next one
     var notice = ""
     /// Something that needs attention until it is solved, such as a save that failed
@@ -25,9 +27,11 @@ final class AppModel {
     @ObservationIgnored private var gate = TapGate()
     private static let full = "That could not be saved. Check the free space on this device."
 
+    /// The UI tests start with an empty library and leave nothing behind
+    private static let trial = ProcessInfo.processInfo.arguments.contains("-sampleOnly")
+
     init() {
-        let trial = ProcessInfo.processInfo.arguments.contains("-sampleOnly")
-        library = Library(folder: trial ? FileManager.default.temporaryDirectory.appending(path: UUID().uuidString) : nil)
+        library = Library(folder: Self.trial ? FileManager.default.temporaryDirectory.appending(path: UUID().uuidString) : nil)
         refresh()
     }
 

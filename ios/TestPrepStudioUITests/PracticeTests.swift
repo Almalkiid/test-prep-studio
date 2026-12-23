@@ -76,6 +76,17 @@ final class PracticeTests: XCTestCase {
         tap("Close")
         XCTAssertTrue(app.staticTexts["7 questions left"].waitForExistence(timeout: 5))
         picture("6 after one set")
+        // The first page starts a set too, and its card leads back here
+        app.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep going'")).firstMatch.waitForExistence(timeout: 5))
+        picture("6b first page")
+        tap("Next 5 questions")
+        XCTAssertTrue(app.navigationBars["1 of 5"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1) // Until it has slid in
+        tap("Close")
+        XCTAssertTrue(app.navigationBars["1 of 5"].waitForNonExistence(timeout: 5))
+        tap("Keep going")
+        XCTAssertTrue(app.staticTexts["7 questions left"].waitForExistence(timeout: 5))
         tap("Retest my mistakes")
         // How many are waiting depends on which questions were picked
         let retest = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH '1 of '")).firstMatch
@@ -99,7 +110,7 @@ final class PracticeTests: XCTestCase {
     func testAIQuestionsCannotJoinARealBank() {
         tap("Try a sample first")
         app.buttons["BackButton"].firstMatch.tap() // On an open foldable it is outside the navigation bar
-        XCTAssertTrue(app.staticTexts["Not started"].waitForExistence(timeout: 5) || app.buttons["New subject"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start here'")).firstMatch.waitForExistence(timeout: 5))
         picture("9 subjects")
         tap("New subject")
         tap("Create from a book")

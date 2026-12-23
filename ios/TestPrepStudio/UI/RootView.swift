@@ -43,62 +43,6 @@ extension View {
     }
 }
 
-struct SubjectsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.book) private var book
-    @Environment(\.foldX) private var foldX
-
-    /// On two pages, the left column ends before the fold
-    private var column: CGFloat? { book ? foldX - 18 - Book.gutter : nil }
-
-    var body: some View {
-        if model.subjects.isEmpty { AddView() } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(greeting).heading(30).accessibilityAddTraits(.isHeader)
-                    NoteView(text: model.message)
-                    LazyVGrid(columns: column.map { [GridItem(.fixed($0), spacing: Book.gutter * 2), GridItem(.flexible())] } ?? [GridItem(.flexible())], spacing: 14) {
-                        ForEach(model.subjects) { subject in
-                            Button { model.notice = ""; model.path.append(.subject(subject.id)) } label: { SubjectCard(subject: subject) }.buttonStyle(PressStyle())
-                        }
-                    }
-                    Button { model.notice = ""; model.path.append(.add) } label: { Label("New subject", systemImage: "plus") }.buttonStyle(.soft).frame(width: column)
-                }
-                .padding(18).frame(maxWidth: book ? .infinity : 600).frame(maxWidth: .infinity)
-            }
-            .page()
-        }
-    }
-
-    private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: Double(model.now) / 1000))
-        return "Good \(hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening")"
-    }
-}
-
-private struct SubjectCard: View {
-    let subject: Subject
-
-    var body: some View {
-        let hue = Hue(subject.bank.name), score = scoreOf(subject.bank.questions, subject.progress.attempts)
-        NightPanel(hue: hue) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(subject.bank.name).heading(24).multilineTextAlignment(.leading)
-                Spacer(minLength: 40)
-                Text(score.total == 0 ? "Not started" : "Score \(score.percent)%").font(.headline)
-                Text("\(score.total.formatted()) of \(questions(subject.bank.questions.count))").font(.footnote).foregroundStyle(.white.opacity(0.7))
-            }
-            .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-            .padding(.trailing, 90)
-            .background(alignment: .trailing) {
-                Bloom(total: subject.bank.questions.count, marks: marksOf(subject.bank.questions, subject.progress.attempts), hue: hue)
-                    .frame(width: 230, height: 230).offset(x: 74)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// A new subject: from files, or from a book with an AI chat. Also the first screen, when there is nothing yet.
 struct AddView: View {
     @Environment(AppModel.self) private var model
